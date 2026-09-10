@@ -1,5 +1,12 @@
 ## [unreleased]
 
+### 🚀 Features
+
+- *(noctalia-bard)* 新增 Noctalia 桌面歌词部件 `wind_mask/bard:lyrics`，与 DMS 版功能对齐：
+  偏移校准、字号/副行/最大行数、背景与边框透明度、对齐方式，IPC 显隐切换与异常退出自动重启
+- *(noctalia-bard)* 新增 `wind_mask/bard:overlay` 歌词浮层（默认屏幕顶部居中，位置/层可在设置里改）：
+  播放开始自动出现、结束自动收起；数据流改为 `stream` 服务统一持有，两个渲染端共用 `noctalia.state`
+
 ## [0.10.0] - 2026-07-17
 
 ### ⚠️ Breaking Changes

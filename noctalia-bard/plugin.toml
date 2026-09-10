@@ -1,0 +1,242 @@
+# Bard - 在桌面 / 窗口之上显示本地音乐文件里的同步歌词。
+#
+# 与 dms-bard（DMS 桌面歌词部件）等价：waybar-bard 通过 MPRIS 跟踪播放器，读取本地
+# 音频标签中的同步 LRC，并按行输出 Waybar JSON-lines。除 waybar-bard 外不依赖任何
+# 在线歌词服务。
+#
+# 结构（官方 noctalia/timer 同款：一个服务供数，多个 entry 只做渲染）：
+#   [[service]]        stream   唯一的 waybar-bard 客户端，把每一帧发布到 noctalia.state
+#   [[desktop_widget]] lyrics   桌面歌词部件（Bottom 层，窗口之下，内容自适应尺寸）
+#   [[panel]]          overlay  顶部居中浮层（Top 层，普通窗口之上，可自动开关）
+#
+# 本地开发/调试：
+#   ln -s <repo>/noctalia-bard ~/.local/share/noctalia/plugins/bard
+#   noctalia msg plugins enable wind_mask/bard
+#   noctalia msg panel-toggle wind_mask/bard:overlay
+#   noctalia msg plugin wind_mask/bard:stream all retry
+#   noctalia msg plugin wind_mask/bard:lyrics all toggle
+
+id = "wind_mask/bard"
+name = "Bard"
+version = "1.2.1"
+plugin_api = 22
+author = "wind_mask"
+license = "MIT"
+dependencies = ["waybar-bard"]
+tags = ["lyrics", "music", "media", "mpris", "desktop", "panel"]
+icon = "music"
+description = "Synchronized lyrics from local music tags, as a desktop widget and a top-center overlay, via waybar-bard."
+
+# ── 插件级设置：stream 服务使用，在 设置 → 插件 里编辑 ────────────────────────
+
+# 可执行文件：PATH 中的名字，或绝对路径 / ~ 开头的路径。
+[[setting]]
+key = "command"
+type = "file"
+label_key = "settings.command.label"
+description_key = "settings.command.description"
+default = "waybar-bard"
+
+# 覆盖 LRC 内 [offset:] 之上的全局校准值，负数表示提前显示。
+[[setting]]
+key = "offset_ms"
+type = "int"
+label_key = "settings.offset_ms.label"
+description_key = "settings.offset_ms.description"
+default = 100
+min = -5000
+max = 5000
+
+# 播放开始时自动打开 overlay 面板；关掉后只能用 IPC / 快捷键开关。
+[[setting]]
+key = "overlay_auto_show"
+type = "bool"
+label_key = "settings.overlay_auto_show.label"
+description_key = "settings.overlay_auto_show.description"
+default = true
+
+# ── 数据流服务：唯一的 waybar-bard 客户端 ─────────────────────────────────────
+
+[[service]]
+id = "stream"
+entry = "stream.luau"
+
+# ── 桌面歌词部件（Bottom 层，窗口之下）─────────────────────────────────────────
+
+[[desktop_widget]]
+id = "lyrics"
+entry = "lyrics.luau"
+
+  # 歌曲行很长时，歌词区域的最大宽度（px），内容行宽换行。
+  [[desktop_widget.setting]]
+  key = "width"
+  type = "int"
+  label_key = "settings.width.label"
+  description_key = "settings.width.description"
+  default = 480
+  min = 160
+  max = 2000
+
+  [[desktop_widget.setting]]
+  key = "font_size"
+  type = "int"
+  label_key = "settings.font_size.label"
+  description_key = "settings.font_size.description"
+  default = 24
+  min = 12
+  max = 96
+
+  [[desktop_widget.setting]]
+  key = "alt_font_size"
+  type = "int"
+  label_key = "settings.alt_font_size.label"
+  description_key = "settings.alt_font_size.description"
+  default = 16
+  min = 10
+  max = 72
+
+  # 当前歌词最多换行显示的行数。
+  [[desktop_widget.setting]]
+  key = "max_lines"
+  type = "int"
+  label_key = "settings.max_lines.label"
+  description_key = "settings.max_lines.description"
+  default = 2
+  min = 1
+  max = 4
+
+  [[desktop_widget.setting]]
+  key = "show_alt"
+  type = "bool"
+  label_key = "settings.show_alt.label"
+  description_key = "settings.show_alt.description"
+  default = true
+
+  [[desktop_widget.setting]]
+  key = "show_background"
+  type = "bool"
+  label_key = "settings.show_background.label"
+  description_key = "settings.show_background.description"
+  default = true
+
+  # 注意不能叫 background_opacity：那是宿主桌面部件背景卡的键（0.0-1.0 float，
+  # 见 [desktop_widgets.widget.<id>.settings] 的 background/background_color/…），会撞车。
+  [[desktop_widget.setting]]
+  key = "fill_opacity"
+  type = "int"
+  label_key = "settings.fill_opacity.label"
+  description_key = "settings.fill_opacity.description"
+  default = 30
+  min = 0
+  max = 100
+  visible_when = { key = "show_background", values = ["true"] }
+
+  [[desktop_widget.setting]]
+  key = "border_opacity"
+  type = "int"
+  label_key = "settings.border_opacity.label"
+  description_key = "settings.border_opacity.description"
+  default = 20
+  min = 0
+  max = 100
+
+  [[desktop_widget.setting]]
+  key = "alignment"
+  type = "select"
+  label_key = "settings.alignment.label"
+  description_key = "settings.alignment.description"
+  default = "center"
+  options = [
+    { value = "center", label_key = "settings.alignment.options.center" },
+    { value = "start", label_key = "settings.alignment.options.start" },
+    { value = "end", label_key = "settings.alignment.options.end" },
+  ]
+
+# ── 顶部居中歌词浮层（Top 层，普通窗口之上）───────────────────────────────────
+#
+# 尺寸由清单写死（宿主拥有，运行期不能改）；placement/position/open_near_click/layer
+# 由宿主注入成设置，用户可在 设置 → 插件 里改，例如把 position 换成 top_left、
+# 或把 layer 换成 overlay 让它盖住全屏窗口。
+# persistent = true：其它面板（控制中心、启动器）打开时本浮层不会被顶掉。
+
+[[panel]]
+id = "overlay"
+entry = "overlay.luau"
+width = 720
+height = 130
+position = "top_center"
+persistent = true
+dismiss_on_outside_click = false
+keyboard_focus = "none"
+
+  [[panel.setting]]
+  key = "font_size"
+  type = "int"
+  label_key = "settings.font_size.label"
+  description_key = "settings.font_size.description"
+  default = 28
+  min = 12
+  max = 96
+
+  [[panel.setting]]
+  key = "alt_font_size"
+  type = "int"
+  label_key = "settings.alt_font_size.label"
+  description_key = "settings.alt_font_size.description"
+  default = 18
+  min = 10
+  max = 72
+
+  [[panel.setting]]
+  key = "max_lines"
+  type = "int"
+  label_key = "settings.max_lines.label"
+  description_key = "settings.max_lines.description"
+  default = 2
+  min = 1
+  max = 4
+
+  [[panel.setting]]
+  key = "show_alt"
+  type = "bool"
+  label_key = "settings.show_alt.label"
+  description_key = "settings.show_alt.description"
+  default = true
+
+  [[panel.setting]]
+  key = "show_background"
+  type = "bool"
+  label_key = "settings.show_background.label"
+  description_key = "settings.show_background.description"
+  default = true
+
+  [[panel.setting]]
+  key = "fill_opacity"
+  type = "int"
+  label_key = "settings.fill_opacity.label"
+  description_key = "settings.fill_opacity.description"
+  default = 30
+  min = 0
+  max = 100
+  visible_when = { key = "show_background", values = ["true"] }
+
+  [[panel.setting]]
+  key = "border_opacity"
+  type = "int"
+  label_key = "settings.border_opacity.label"
+  description_key = "settings.border_opacity.description"
+  default = 20
+  min = 0
+  max = 100
+
+  [[panel.setting]]
+  key = "alignment"
+  type = "select"
+  label_key = "settings.alignment.label"
+  description_key = "settings.alignment.description"
+  default = "center"
+  options = [
+    { value = "center", label_key = "settings.alignment.options.center" },
+    { value = "start", label_key = "settings.alignment.options.start" },
+    { value = "end", label_key = "settings.alignment.options.end" },
+  ]

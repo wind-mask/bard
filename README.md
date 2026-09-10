@@ -1,4 +1,4 @@
-# 在 Waybar / DMS 中显示同步歌词
+# 在 Waybar / DMS / Noctalia 中显示同步歌词
 
 ![banner](banner.png)
 
@@ -12,6 +12,7 @@
 - 同一时间戳的附加文本作为翻译/罗马音显示
 - Waybar JSON-lines 输出
 - DMS 桌面歌词插件
+- Noctalia 桌面歌词部件
 
 ## 构建
 
@@ -112,6 +113,37 @@ command: ["waybar-bard", "--offset-ms", "250"]
 ```
 
 插件将歌词强制按纯文本显示。异常退出时采用 1、2、4、8、16、30 秒的指数退避重启；正常退出不会自动重启。
+
+## Noctalia 集成
+
+Noctalia 插件位于 `noctalia-bard/`（插件 ID `wind_mask/bard`），数据来源与 DMS 版相同，
+改用 Noctalia 的 Luau 插件系统与声明式 `ui.*` 界面树：
+
+```bash
+# 本地开发：软链到 Noctalia 的插件目录后启用
+ln -sfn "$PWD/noctalia-bard" ~/.local/share/noctalia/plugins/bard
+noctalia msg plugins enable wind_mask/bard
+```
+
+在桌面部件编辑器（`noctalia msg desktop-widgets-edit`）里添加 **Bard** 部件即可；偏移校准、字号、
+最大行数、副行开关、背景/边框透明度、对齐方式都在部件设置里，不必再手改命令行。
+
+播放时还会自动在**屏幕顶部居中**弹出一个歌词浮层（Top 层，普通窗口之上），播放结束后自动收起；
+位置、层（`top` / `overlay`）与是否跟随点击的部件都是面板设置项，在 设置 → 插件 里改。
+内部结构是一个 `stream` 服务供数、桌面部件与浮层两个渲染端共用 `noctalia.state`（官方 timer 插件同款）。
+
+```bash
+# 桌面部件显隐切换（替代 DMS 版的 SIGUSR1）
+noctalia msg plugin wind_mask/bard:lyrics all toggle
+# 补装 waybar-bard 或数据流消失后重新拉起
+noctalia msg plugin wind_mask/bard:stream all retry
+# 歌词浮层开关
+noctalia msg panel-toggle wind_mask/bard:overlay
+```
+
+`waybar-bard` 异常退出时由 shell 循环在 1 秒后重启，并在歌词下方用红色小字提示一次退出码。注意
+Noctalia 的桌面部件位于 layer-shell 的 Bottom 层（窗口之下），最大化的窗口会盖住它；要一直看得见就用
+上面的歌词浮层。详见 [`noctalia-bard/README.md`](noctalia-bard/README.md)。
 
 ## 从旧 class 迁移
 

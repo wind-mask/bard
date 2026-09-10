@@ -1,0 +1,65 @@
+{
+  "settings": {
+    "command": {
+      "label": "waybar-bard 可执行文件",
+      "description": "PATH 中的名字，或绝对路径 / ~ 开头的路径。"
+    },
+    "offset_ms": {
+      "label": "歌词偏移",
+      "description": "叠加在 LRC [offset:] 之上的全局校准值，负数表示提前显示。"
+    },
+    "width": {
+      "label": "部件宽度",
+      "description": "歌词区域宽度（px），过长的一行会在此宽度内换行或省略。"
+    },
+    "font_size": {
+      "label": "歌词字号",
+      "description": "当前歌词行的字号。"
+    },
+    "alt_font_size": {
+      "label": "副行字号",
+      "description": "翻译 / 下一句歌词以及状态提示的字号。"
+    },
+    "max_lines": {
+      "label": "歌词最大行数",
+      "description": "当前歌词过长时最多换行显示的行数。"
+    },
+    "show_alt": {
+      "label": "显示副行",
+      "description": "显示翻译；没有翻译时显示下一句歌词。"
+    },
+    "show_background": {
+      "label": "显示背景",
+      "description": "在歌词后面绘制半透明背景。"
+    },
+    "fill_opacity": {
+      "label": "背景不透明度",
+      "description": "插件自己那张背景卡的不透明度（0-100%）。"
+    },
+    "border_opacity": {
+      "label": "边框不透明度",
+      "description": "面板边框的不透明度，0 表示不画边框。"
+    },
+    "alignment": {
+      "label": "文字对齐",
+      "description": "歌词在部件内的水平对齐方式。",
+      "options": {
+        "center": "居中",
+        "start": "左对齐",
+        "end": "右对齐"
+      }
+    },
+    "overlay_auto_show": {
+      "label": "播放时自动显示浮层",
+      "description": "开始播放时自动打开顶部居中的歌词浮层，播放结束后自动收起。"
+    }
+  },
+  "error": {
+    "missing": "找不到 waybar-bard：{command}",
+    "stream_failed": "无法启动 waybar-bard 数据流",
+    "exited": "waybar-bard 已退出（退出码 {code}），正在重启…"
+  },
+  "ui": {
+    "no_player": "未在播放"
+  }
+}

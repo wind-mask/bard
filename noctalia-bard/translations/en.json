@@ -1,0 +1,65 @@
+{
+  "settings": {
+    "command": {
+      "label": "waybar-bard executable",
+      "description": "Name on PATH, or an absolute / ~ path to the waybar-bard binary."
+    },
+    "offset_ms": {
+      "label": "Lyric offset",
+      "description": "Global calibration applied on top of the LRC [offset:]; negative shows lyrics earlier."
+    },
+    "width": {
+      "label": "Widget width",
+      "description": "Width of the lyrics area in px; long lines wrap or elide inside it."
+    },
+    "font_size": {
+      "label": "Lyric font size",
+      "description": "Font size of the current lyric line."
+    },
+    "alt_font_size": {
+      "label": "Auxiliary font size",
+      "description": "Font size of the translation / next line and of status messages."
+    },
+    "max_lines": {
+      "label": "Maximum lyric lines",
+      "description": "How many lines a long current lyric may wrap into."
+    },
+    "show_alt": {
+      "label": "Show auxiliary line",
+      "description": "Show the translation, or the next lyric when no translation exists."
+    },
+    "show_background": {
+      "label": "Show background",
+      "description": "Draw a semi-transparent background behind the lyrics."
+    },
+    "fill_opacity": {
+      "label": "Background opacity",
+      "description": "Opacity of the plugin's own background card, 0-100%."
+    },
+    "border_opacity": {
+      "label": "Border opacity",
+      "description": "Opacity of the panel border; 0 hides the border."
+    },
+    "alignment": {
+      "label": "Text alignment",
+      "description": "Horizontal alignment of the lyric text inside the widget.",
+      "options": {
+        "center": "Center",
+        "start": "Left",
+        "end": "Right"
+      }
+    },
+    "overlay_auto_show": {
+      "label": "Show overlay while playing",
+      "description": "Open the top-center lyrics overlay automatically when playback starts, and hide it again when playback ends."
+    }
+  },
+  "error": {
+    "missing": "waybar-bard not found: {command}",
+    "stream_failed": "Could not start the waybar-bard data stream",
+    "exited": "waybar-bard exited (code {code}), restarting…"
+  },
+  "ui": {
+    "no_player": "Nothing playing"
+  }
+}
