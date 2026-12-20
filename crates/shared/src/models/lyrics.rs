@@ -1,20 +1,11 @@
 use std::fmt::Display;
 use std::time::Duration;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LyricLine {
     pub timestamp: Duration,
     pub text: String,
     pub translation: Option<String>,
-}
-impl Default for LyricLine {
-    fn default() -> Self {
-        Self {
-            timestamp: Duration::default(),
-            text: String::default(),
-            translation: None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]

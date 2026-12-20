@@ -46,6 +46,10 @@ waybar-bard [--offset-ms <MILLISECONDS>]
 waybar-bard --offset-ms -250
 ```
 
+使用 `mpd-mpris` 时，若进度每秒跳一次，waybar-bard 会在开始播放、切歌、恢复或拖动后短暂采样（最多约 1.2 秒），按跳变前后读数的中点校准换行时间。采样期间照常显示歌词。连续更新进度的播放器沿用原有计时方式。
+
+此校准只处理进度读数的波动。若音频输出有固定延迟，歌词仍然偏早，可增大 `--offset-ms`。若歌词偏晚，则减小该值。
+
 ## Waybar 集成
 
 在 `~/.config/waybar/config.jsonc` 中加入持续运行的自定义模块：

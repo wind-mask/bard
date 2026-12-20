@@ -1,5 +1,5 @@
 use std::io::{self, Write};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -16,6 +16,8 @@ pub struct Bard {
     song: Option<SongInfo>,
     player: Option<CompactString>,
     synced_at: Instant,
+    displayed_position: Duration,
+    mpd_sync: Option<Sender<Instant>>,
     hidden: bool,
     last_frame: Option<RenderedFrame>,
     display_offset_ms: i64,
@@ -27,13 +29,15 @@ impl Bard {
             song: None,
             player: None,
             synced_at: Instant::now(),
+            displayed_position: Duration::ZERO,
+            mpd_sync: None,
             hidden: false,
             last_frame: None,
             display_offset_ms,
         }
     }
 
-    fn frame_at(&self, now: Instant) -> (RenderedFrame, Option<Duration>) {
+    fn frame_at(&mut self, now: Instant) -> (RenderedFrame, Option<Duration>) {
         if self.hidden {
             return (RenderedFrame::Hidden, None);
         }
@@ -50,7 +54,10 @@ impl Bard {
         let position = playback_position(song, self.synced_at, now);
         match song.lyrics.as_ref() {
             Some(lyrics) => {
-                let status = get_lyrics_status(lyrics, position, self.display_offset_ms);
+                // 校准向后修正时保留已显示的行，下一句仍按修正后的实际进度计时。
+                self.displayed_position = self.displayed_position.max(position);
+                let status =
+                    get_lyrics_status(lyrics, self.displayed_position, self.display_offset_ms);
                 let current = status
                     .current_line
                     .map(|line| line.text.as_str())
@@ -111,15 +118,20 @@ impl Bard {
             AppEvent::ChangeSong {
                 player,
                 song,
+                mpd_sync,
                 observed_at,
             } => {
                 self.player = Some(player);
                 self.synced_at = observed_at;
+                self.displayed_position = song.position;
                 self.song = Some(song);
+                self.mpd_sync = mpd_sync;
+                self.request_calibration();
             }
             AppEvent::PlayerUnavailable {} | AppEvent::NoActivePlayer {} => {
                 self.song = None;
                 self.player = None;
+                self.mpd_sync = None;
             }
             AppEvent::Seeked {
                 player,
@@ -132,8 +144,36 @@ impl Bard {
                 if let Some(song) = self.song.as_mut() {
                     song.position = position;
                     self.synced_at = observed_at;
+                    self.displayed_position = position;
+                    self.request_calibration();
                 }
             }
+            AppEvent::PositionCalibrated {
+                player,
+                requested_at,
+                position,
+                observed_at,
+            } => {
+                // 换曲、暂停或再次跳转后，旧采样即使晚到也不能覆盖新进度。
+                if self.player.as_ref() == Some(&player)
+                    && self.synced_at == requested_at
+                    && let Some(song) = self.song.as_mut()
+                    && song.status == SongStatus::Playing
+                {
+                    song.position = position;
+                    self.synced_at = observed_at;
+                }
+            }
+        }
+    }
+
+    fn request_calibration(&self) {
+        if let Some(sync) = &self.mpd_sync
+            && let Some(song) = &self.song
+            && song.status == SongStatus::Playing
+            && song.lyrics.is_some()
+        {
+            let _ = sync.send(self.synced_at);
         }
     }
 }
@@ -199,6 +239,7 @@ mod tests {
         AppEvent::ChangeSong {
             player: ":1.42".to_compact_string(),
             song,
+            mpd_sync: None,
             observed_at,
         }
     }
@@ -305,6 +346,87 @@ mod tests {
             playback_position(bard.song.as_ref().unwrap(), bard.synced_at, now),
             Duration::from_secs(20)
         );
+    }
+
+    #[test]
+    fn mpd_calibration_tracks_seeks_and_preserves_display_offset() {
+        let start = Instant::now();
+        let mut bard = Bard::new(100);
+        let (tx, rx) = mpsc::channel();
+        let player = ":1.42".to_compact_string();
+        let mut playing = song("track", Duration::ZERO, SongStatus::Playing);
+        playing.lyrics = Some(vec![LyricLine {
+            timestamp: Duration::from_secs(12),
+            text: "line".to_string(),
+            translation: None,
+        }]);
+        bard.apply_event(AppEvent::ChangeSong {
+            player: player.clone(),
+            song: playing,
+            mpd_sync: Some(tx),
+            observed_at: start,
+        });
+        assert_eq!(rx.try_recv().unwrap(), start);
+
+        let seek = start + Duration::from_millis(200);
+        bard.apply_event(AppEvent::Seeked {
+            player: player.clone(),
+            position: Duration::from_secs(10),
+            observed_at: seek,
+        });
+        assert_eq!(rx.try_recv().unwrap(), seek);
+
+        let tick = start + Duration::from_secs(1);
+        let calibration = |requested_at| AppEvent::PositionCalibrated {
+            player: player.clone(),
+            requested_at,
+            position: Duration::from_millis(10_500),
+            observed_at: tick,
+        };
+        bard.apply_event(calibration(start));
+        assert_eq!(bard.frame_at(tick).1, Some(Duration::from_millis(1_300)));
+        bard.apply_event(calibration(seek));
+        assert_eq!(bard.frame_at(tick).1, Some(Duration::from_millis(1_600)));
+        assert!(rx.try_recv().is_err());
+
+        bard.apply_event(change_song(
+            song("new", Duration::ZERO, SongStatus::Playing),
+            tick + Duration::from_millis(1),
+        ));
+        bard.apply_event(calibration(tick));
+        assert_eq!(bard.song.as_ref().unwrap().position, Duration::ZERO);
+    }
+
+    #[test]
+    fn calibration_does_not_repeat_a_line_but_a_backward_seek_can() {
+        let start = Instant::now();
+        let mut bard = Bard::new(100);
+        let mut playing = song("track", Duration::ZERO, SongStatus::Playing);
+        playing.lyrics = Some(shared::lyrics::parser::parse_lyrics(
+            "[00:00.000]first\n[00:00.713]second\n[00:01.426]third",
+        ));
+        bard.apply_event(change_song(playing, start));
+        let (first, _) = bard.frame_at(start + Duration::from_millis(100));
+        let (second, _) = bard.frame_at(start + Duration::from_millis(813));
+        assert_ne!(first, second);
+
+        let tick = start + Duration::from_secs(1);
+        bard.apply_event(AppEvent::PositionCalibrated {
+            player: ":1.42".to_compact_string(),
+            requested_at: start,
+            position: Duration::from_millis(500),
+            observed_at: tick,
+        });
+        assert_eq!(
+            bard.frame_at(tick),
+            (second, Some(Duration::from_millis(1_026)))
+        );
+        bard.apply_event(AppEvent::Seeked {
+            player: ":1.42".to_compact_string(),
+            position: Duration::from_millis(100),
+            observed_at: tick,
+        });
+        assert_eq!(bard.frame_at(tick).0, first);
     }
 
     #[test]

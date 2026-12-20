@@ -127,7 +127,20 @@ fn watch_selected_player(selected: &mpris::Player, events: &Sender<AppEvent>) ->
         return Ok(());
     }
     let mut last_sync = Instant::now();
-    if !send_song(events, selected, song.clone(), last_sync) {
+    let mpd_sync = (selected.bus_name_trimmed().split('.').next() == Some("mpd")).then(|| {
+        super::mpd::spawn_calibrator(selected.unique_name().to_compact_string(), events.clone())
+    });
+    let send_song = |song: &SongInfo, observed_at| {
+        events
+            .send(AppEvent::ChangeSong {
+                player: selected.unique_name().to_compact_string(),
+                song: song.clone(),
+                mpd_sync: mpd_sync.clone(),
+                observed_at,
+            })
+            .is_ok()
+    };
+    if !send_song(&song, last_sync) {
         return Ok(());
     }
     let player_events = selected
@@ -144,7 +157,7 @@ fn watch_selected_player(selected: &mpris::Player, events: &Sender<AppEvent>) ->
                 }
                 song = next;
                 last_sync = Instant::now();
-                if !send_song(events, selected, song.clone(), last_sync) {
+                if !send_song(&song, last_sync) {
                     return Ok(());
                 }
             }
@@ -152,7 +165,7 @@ fn watch_selected_player(selected: &mpris::Player, events: &Sender<AppEvent>) ->
                 song.position = estimated_position(&song, last_sync);
                 song.status = SongStatus::Paused;
                 last_sync = Instant::now();
-                if !send_song(events, selected, song.clone(), last_sync) {
+                if !send_song(&song, last_sync) {
                     return Ok(());
                 }
             }
@@ -165,7 +178,7 @@ fn watch_selected_player(selected: &mpris::Player, events: &Sender<AppEvent>) ->
                 }
                 song = next;
                 last_sync = Instant::now();
-                if !send_song(events, selected, song.clone(), last_sync) {
+                if !send_song(&song, last_sync) {
                     return Ok(());
                 }
             }
@@ -180,7 +193,7 @@ fn watch_selected_player(selected: &mpris::Player, events: &Sender<AppEvent>) ->
                 }
                 song = next;
                 last_sync = Instant::now();
-                if !send_song(events, selected, song.clone(), last_sync) {
+                if !send_song(&song, last_sync) {
                     return Ok(());
                 }
             }
@@ -209,21 +222,6 @@ fn watch_selected_player(selected: &mpris::Player, events: &Sender<AppEvent>) ->
         }
     }
     Ok(())
-}
-
-fn send_song(
-    events: &Sender<AppEvent>,
-    selected: &mpris::Player,
-    song: SongInfo,
-    observed_at: Instant,
-) -> bool {
-    events
-        .send(AppEvent::ChangeSong {
-            player: selected.unique_name().to_compact_string(),
-            song,
-            observed_at,
-        })
-        .is_ok()
 }
 
 fn estimated_position(song: &SongInfo, synced_at: Instant) -> Duration {

@@ -88,9 +88,6 @@ pub fn song_from_player(player: &Player) -> Result<SongInfo> {
     let title = metadata_string(&metadata, "xesam:title")
         .map(|t| t.to_compact_string())
         .unwrap_or_else(|| "Unknown Title".to_compact_string());
-    let position = player
-        .get_position()
-        .context("Could not get player position")?;
     let url = metadata_string(&metadata, "xesam:url").and_then(|url| normalize_url(&url));
     let track_id = metadata.track_id();
     let id = song_identity(
@@ -100,6 +97,10 @@ pub fn song_from_player(player: &Player) -> Result<SongInfo> {
         &title,
     );
     let lyrics = get_lyrics(&url)?;
+    // 在歌词文件 I/O 之后再取进度，避免把读取耗时计入歌词延迟。
+    let position = player
+        .get_position()
+        .context("Could not get player position")?;
     Ok(SongInfo {
         id,
         artist,

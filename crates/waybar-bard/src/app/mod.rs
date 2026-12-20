@@ -1,5 +1,6 @@
 mod coordinator;
 mod event;
+mod mpd;
 mod watchers;
 
 pub use coordinator::Bard;
